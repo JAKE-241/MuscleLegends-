@@ -1,5 +1,3 @@
--- ZTE HUB | FULL FINAL BUILD (HOME + BANNER, MERGED AUTO FARM + FAST REP, AUTO BOSS)
-
 local Library = loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/JAKE-241/Lib/refs/heads/main/Lib%20lib%202"
 ))()
@@ -16,9 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Player = Players.LocalPlayer
 
--- ==========================================
--- HOME TAB + BANNER + FEATURES + QUICK ACTIONS
--- ==========================================
+
 local HomeTab = Window:NewTab("Home", "🏠")
 HomeTab:NewBanner("Welcome to ZTE HUB!", "Enjoy your experience!")
 
@@ -126,9 +122,7 @@ QuickActionsSection:NewButton("Server Hop", nil, function()
     end
 end)
 
--- ==========================================
--- AUTO FARM TAB (MERGED FAST REP)
--- ==========================================
+
 local FarmTab = Window:NewTab("Auto Farm")
 local FarmSection = FarmTab:NewSection("AUTO FARM")
 
@@ -206,7 +200,7 @@ FarmSection:NewToggle("Auto Muscle King", false, function(value)
     end
 end)
 
--- FAST REP SECTION (MERGED + LINKED TEXTBOX & SLIDER)
+
 local FastRepSection = FarmTab:NewSection("FAST REP")
 
 local isFastRep = false
@@ -280,9 +274,7 @@ FastRepSection:NewToggle("Auto Rep", false, function(value)
     end
 end)
 
--- ==========================================
--- AUTO BOSS TAB
--- ==========================================
+
 local BossTab = Window:NewTab("Auto Boss")
 
 local Boss1to5Height = 3
@@ -399,9 +391,7 @@ local function StopAllChristmas()
     ChristmasToken += 1
 end
 
--- ==========================================
--- SECTION 1: BOSS 1-5
--- ==========================================
+
 local BossSection = BossTab:NewSection("BOSS 1-5")
 
 local function GetArenaBossEntry(number)
@@ -488,9 +478,7 @@ BossSection:NewSlider("TP Height (Boss 1-5)", nil, -15, 100, function(value)
     Boss1to5Height = value
 end)
 
--- ==========================================
--- SECTION 2: CHRISTMAS BOSS (MULTI-SELECT)
--- ==========================================
+
 local ChristmasSection = BossTab:NewSection("CHRISTMAS BOSS")
 
 local SelectedChristmasBosses = {}
