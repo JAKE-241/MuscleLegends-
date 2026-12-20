@@ -1,0 +1,725 @@
+-- ZTE HUB | FULL FINAL BUILD (HOME + BANNER, MERGED AUTO FARM + FAST REP, AUTO BOSS)
+
+local Library = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/JAKE-241/Lib/refs/heads/main/Lib%20lib%202"
+))()
+
+local Window = Library.CreateLib("ZTE SIMPLE HUB", "Muscle legends")
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Workspace = game:GetService("Workspace")
+
+local Player = Players.LocalPlayer
+
+-- ==========================================
+-- HOME TAB + BANNER + FEATURES + QUICK ACTIONS
+-- ==========================================
+local HomeTab = Window:NewTab("Home", "🏠")
+HomeTab:NewBanner("Welcome to ZTE HUB!", "Enjoy your experience!")
+
+local FeaturesSection = HomeTab:NewSection("FEATURES")
+
+local isInfJump = false
+local isNoclip = false
+local isSpeedBoost = false
+local customWalkSpeed = 50
+local noclipConn = nil
+
+UserInputService.JumpRequest:Connect(function()
+    if isInfJump then
+        local char = Player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+FeaturesSection:NewToggle("Infinite Jump", false, function(value)
+    isInfJump = value
+end)
+
+FeaturesSection:NewToggle("Noclip", false, function(value)
+    isNoclip = value
+    if noclipConn then
+        noclipConn:Disconnect()
+        noclipConn = nil
+    end
+
+    if isNoclip then
+        noclipConn = RunService.Stepped:Connect(function()
+            if not isNoclip then return end
+            local char = Player.Character
+            if char then
+                for _, part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+FeaturesSection:NewToggle("Speed Boost", false, function(value)
+    isSpeedBoost = value
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.WalkSpeed = isSpeedBoost and customWalkSpeed or 16
+    end
+end)
+
+FeaturesSection:NewSlider("WalkSpeed", nil, 16, 200, function(value)
+    customWalkSpeed = value
+    if isSpeedBoost then
+        local char = Player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.WalkSpeed = customWalkSpeed
+        end
+    end
+end)
+
+Player.CharacterAdded:Connect(function(char)
+    if isSpeedBoost then
+        local hum = char:WaitForChild("Humanoid", 5)
+        if hum then
+            hum.WalkSpeed = customWalkSpeed
+        end
+    end
+end)
+
+local QuickActionsSection = HomeTab:NewSection("QUICK ACTIONS")
+
+QuickActionsSection:NewButton("Reset Character", nil, function()
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.Health = 0
+    end
+end)
+
+QuickActionsSection:NewButton("Rejoin Server", nil, function()
+    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Player)
+end)
+
+QuickActionsSection:NewButton("Server Hop", nil, function()
+    local success, result = pcall(function()
+        return HttpService:JSONDecode(game:HttpGet(
+            "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+        ))
+    end)
+
+    if success and result and result.data then
+        for _, server in ipairs(result.data) do
+            if server.playing < server.maxPlayers and server.id ~= game.JobId then
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, server.id, Player)
+                break
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- AUTO FARM TAB (MERGED FAST REP)
+-- ==========================================
+local FarmTab = Window:NewTab("Auto Farm")
+local FarmSection = FarmTab:NewSection("AUTO FARM")
+
+local isAutoRebirthing = false
+local isAutoFarming = false
+local isAutoEquipping = false
+local isTeleporting = false
+local targetCFrame = CFrame.new(-8772, 28, -5672)
+
+FarmSection:NewToggle("Auto Rebirth", false, function(value)
+    isAutoRebirthing = value
+    if isAutoRebirthing then
+        task.spawn(function()
+            while isAutoRebirthing do
+                local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+                local rebirthRemote = rEvents and rEvents:FindFirstChild("rebirthRemote")
+                if rebirthRemote then
+                    rebirthRemote:InvokeServer("rebirthRequest")
+                end
+                task.wait(0.2)
+            end
+        end)
+    end
+end)
+
+FarmSection:NewToggle("Auto Rep", false, function(value)
+    isAutoFarming = value
+    if isAutoFarming then
+        task.spawn(function()
+            while isAutoFarming do
+                local muscleEvent = Player:FindFirstChild("muscleEvent")
+                if muscleEvent then
+                    muscleEvent:FireServer("rep")
+                end
+                task.wait()
+            end
+        end)
+    end
+end)
+
+FarmSection:NewToggle("Auto Equip Weight", false, function(value)
+    isAutoEquipping = value
+    if isAutoEquipping then
+        task.spawn(function()
+            while isAutoEquipping do
+                local character = Player.Character
+                local backpack = Player:FindFirstChildOfClass("Backpack")
+                if character then
+                    local humanoid = character:FindFirstChildOfClass("Humanoid")
+                    local weightTool = (Workspace:FindFirstChild("Player") and Workspace.Player:FindFirstChild("Weight"))
+                        or (backpack and backpack:FindFirstChild("Weight"))
+
+                    if weightTool and humanoid and weightTool.Parent ~= character then
+                        humanoid:EquipTool(weightTool)
+                    end
+                end
+                task.wait(0.2)
+            end
+        end)
+    end
+end)
+
+FarmSection:NewToggle("Auto Muscle King", false, function(value)
+    isTeleporting = value
+    if isTeleporting then
+        task.spawn(function()
+            while isTeleporting do
+                local character = Player.Character
+                if character and character:FindFirstChild("HumanoidRootPart") then
+                    character:PivotTo(targetCFrame)
+                end
+                task.wait(0.1)
+            end
+        end)
+    end
+end)
+
+-- FAST REP SECTION (MERGED + LINKED TEXTBOX & SLIDER)
+local FastRepSection = FarmTab:NewSection("FAST REP")
+
+local isFastRep = false
+local repsPerCycle = 1
+local repDelay = 0.1
+local MIN_REPS = 1
+local MAX_REPS = 100
+
+local RepsSlider
+local RepsTextBox
+
+local function ApplyRepsValue(val)
+    local num = tonumber(tostring(val or ""):match("%d+"))
+    if not num then return end
+    local clamped = math.clamp(math.floor(num), MIN_REPS, MAX_REPS)
+    repsPerCycle = clamped
+
+    if RepsSlider then
+        RepsSlider:SetValue(clamped, false)
+    end
+    if RepsTextBox then
+        RepsTextBox:SetText(tostring(clamped), false)
+    end
+end
+
+RepsSlider = FastRepSection:NewSlider("Reps Multiplier", nil, MIN_REPS, MAX_REPS, function(value)
+    repsPerCycle = math.clamp(math.floor(tonumber(value) or 1), MIN_REPS, MAX_REPS)
+    if RepsTextBox then
+        RepsTextBox:SetText(tostring(repsPerCycle), false)
+    end
+end)
+
+RepsTextBox = FastRepSection:NewTextBox("Rep Multiplier", nil, function(txt, enterPressed)
+    local digits = tostring(txt or ""):match("%d+")
+    if digits and (enterPressed or #digits >= 1) then
+        ApplyRepsValue(digits)
+    end
+end)
+
+if type(FastRepSection.LinkTextBoxToSlider) == "function" then
+    FastRepSection:LinkTextBoxToSlider(RepsTextBox, RepsSlider, {
+        Min = MIN_REPS,
+        Max = MAX_REPS,
+        SyncFromSlider = true
+    })
+end
+
+FastRepSection:NewTextBox("Rep Delay (sec)", nil, function(txt)
+    local num = tonumber(txt)
+    if num and num >= 0 then
+        repDelay = num
+    end
+end)
+
+FastRepSection:NewToggle("Auto Rep", false, function(value)
+    isFastRep = value
+    if isFastRep then
+        task.spawn(function()
+            while isFastRep do
+                local muscleEvent = Player:FindFirstChild("muscleEvent")
+                if muscleEvent then
+                    local count = repsPerCycle
+                    for _ = 1, count do
+                        if not isFastRep then break end
+                        muscleEvent:FireServer("rep")
+                    end
+                end
+                task.wait(math.max(repDelay, 0))
+            end
+        end)
+    end
+end)
+
+-- ==========================================
+-- AUTO BOSS TAB
+-- ==========================================
+local BossTab = Window:NewTab("Auto Boss")
+
+local Boss1to5Height = 3
+local ChristmasHeight = 3
+
+local AutoBoss1to5 = false
+local AutoChristmasBoss = false
+local ChristmasToken = 0
+
+local function GetCenterPositionFromTarget(target, extraY)
+    if not target then
+        return nil
+    end
+
+    local offset = extraY or 0
+    if target:IsA("BasePart") then
+        return target.Position + Vector3.new(0, offset, 0)
+    elseif target:IsA("Attachment") then
+        return target.WorldPosition + Vector3.new(0, offset, 0)
+    elseif target:IsA("Model") then
+        if target.PrimaryPart then
+            return target.PrimaryPart.Position + Vector3.new(0, offset, 0)
+        end
+        local cf = target:GetBoundingBox()
+        return cf.Position + Vector3.new(0, offset, 0)
+    elseif target:IsA("Folder") then
+        local part = target:FindFirstChildWhichIsA("BasePart", true)
+        if part then
+            return part.Position + Vector3.new(0, offset, 0)
+        end
+    end
+    return nil
+end
+
+local function TeleportToPosition(targetPos, pitchDown)
+    local char = Player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if not root or not hum or hum.Health <= 0 then
+        return
+    end
+
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+    if pitchDown then
+        root.CFrame = CFrame.new(targetPos) * CFrame.Angles(math.rad(-90), 0, 0)
+    else
+        root.CFrame = CFrame.new(targetPos)
+    end
+end
+
+local function DoPunchAttack()
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local backpack = Player:FindFirstChild("Backpack")
+
+    if char and hum and hum.Health > 0 then
+        local punch = char:FindFirstChild("Punch")
+            or (backpack and backpack:FindFirstChild("Punch"))
+
+        if punch then
+            if punch.Parent ~= char then
+                hum:EquipTool(punch)
+            end
+            punch:Activate()
+        end
+    end
+end
+
+local function FindActivePrompt(container)
+    if not container then
+        return nil
+    end
+
+    for _, desc in ipairs(container:GetDescendants()) do
+        if desc:IsA("ProximityPrompt") and desc.Enabled then
+            return desc
+        end
+    end
+
+    return nil
+end
+
+local function TriggerPrompt(prompt)
+    if not prompt or not prompt.Enabled then
+        return false
+    end
+
+    pcall(function()
+        prompt.RequiresLineOfSight = false
+        prompt.MaxActivationDistance = math.max(prompt.MaxActivationDistance, 60)
+    end)
+
+    if typeof(fireproximityprompt) == "function" then
+        pcall(fireproximityprompt, prompt)
+    end
+
+    pcall(function()
+        prompt:InputHoldBegin()
+        task.wait(math.max(prompt.HoldDuration, 0.05))
+        prompt:InputHoldEnd()
+    end)
+
+    return true
+end
+
+local function StopBoss1to5()
+    AutoBoss1to5 = false
+end
+
+local function StopAllChristmas()
+    AutoChristmasBoss = false
+    ChristmasToken += 1
+end
+
+-- ==========================================
+-- SECTION 1: BOSS 1-5
+-- ==========================================
+local BossSection = BossTab:NewSection("BOSS 1-5")
+
+local function GetArenaBossEntry(number)
+    local events = Workspace:FindFirstChild("Events")
+    local arena = events and events:FindFirstChild("BossArena")
+    local boss = arena and arena:FindFirstChild("Boss" .. number)
+    if not boss then
+        return nil
+    end
+
+    local hum = boss:FindFirstChildOfClass("Humanoid") or boss:FindFirstChildWhichIsA("Humanoid", true)
+    if hum and hum.Health <= 0 then
+        return nil
+    end
+
+    return boss
+end
+
+local function GetBossCenterPosition(number)
+    local boss = GetArenaBossEntry(number)
+    if not boss then
+        return nil
+    end
+
+    local head = boss:FindFirstChild("Head") or boss:FindFirstChild("Head", true)
+    if head then
+        local pos = GetCenterPositionFromTarget(head, Boss1to5Height)
+        if pos then
+            return pos
+        end
+    end
+
+    local hitbox = boss:FindFirstChild("BossDamageHitbox") or boss:FindFirstChild("BossDamageHitbox", true)
+    if hitbox then
+        local pos = GetCenterPositionFromTarget(hitbox, Boss1to5Height)
+        if pos then
+            return pos
+        end
+    end
+
+    return GetCenterPositionFromTarget(boss, Boss1to5Height)
+end
+
+local function FindArenaBoss()
+    for number = 1, 5 do
+        local pos = GetBossCenterPosition(number)
+        if pos then
+            return pos, number
+        end
+    end
+    return nil, nil
+end
+
+BossSection:NewToggle("Auto Boss", false, function(state)
+    StopBoss1to5()
+    AutoBoss1to5 = state
+
+    if not state then
+        return
+    end
+
+    StopAllChristmas()
+
+    task.spawn(function()
+        local punchTick = 0
+        while AutoBoss1to5 do
+            local position = FindArenaBoss()
+            if position then
+                TeleportToPosition(position, true)
+                if tick() - punchTick >= 0.1 then
+                    punchTick = tick()
+                    DoPunchAttack()
+                end
+                task.wait(0.05)
+            else
+                StopBoss1to5()
+                break
+            end
+        end
+    end)
+end)
+
+BossSection:NewSlider("TP Height (Boss 1-5)", nil, -15, 100, function(value)
+    Boss1to5Height = value
+end)
+
+-- ==========================================
+-- SECTION 2: CHRISTMAS BOSS (MULTI-SELECT)
+-- ==========================================
+local ChristmasSection = BossTab:NewSection("CHRISTMAS BOSS")
+
+local SelectedChristmasBosses = {}
+
+local function GetChristmasChestAttachment(tier)
+    local gym = Workspace:FindFirstChild("ChristmasGym")
+    local markers = gym and gym:FindFirstChild("Markers")
+    if not markers then
+        return nil
+    end
+
+    local chestSpot = markers:FindFirstChild("BossArena_T" .. tostring(tier) .. "_ChestSpot")
+    if chestSpot then
+        local attach = chestSpot:FindFirstChild("christmasBossChestPromptAttachment")
+        if attach then
+            return attach
+        end
+        return chestSpot
+    end
+
+    local spawnFolder = markers:FindFirstChild("BossArena_T" .. tostring(tier) .. "_BossSpawn")
+    return spawnFolder and spawnFolder:FindFirstChild("christmasBossRewardsAnchor")
+end
+
+local function GetChristmasChestFallback(tier, chestName)
+    local gym = Workspace:FindFirstChild("ChristmasGym")
+    if not gym then
+        return nil
+    end
+
+    local map = gym:FindFirstChild("Map")
+    local landmarks = map and map:FindFirstChild("Landmarks")
+    local arena = landmarks and landmarks:FindFirstChild("BossArena_T" .. tostring(tier))
+    if arena and chestName then
+        local found = arena:FindFirstChild(chestName, true)
+        if found then
+            return found
+        end
+    end
+
+    local markers = gym:FindFirstChild("Markers")
+    if markers and chestName then
+        return markers:FindFirstChild(chestName .. "_FXAttach") or markers:FindFirstChild(chestName)
+    end
+
+    return nil
+end
+
+local function IsChristmasBossAlive(tier)
+    local gym = Workspace:FindFirstChild("ChristmasGym")
+    local markers = gym and gym:FindFirstChild("Markers")
+    local signMount = markers and markers:FindFirstChild("BossArena_T" .. tostring(tier) .. "_SignMount")
+    if not signMount then
+        return nil
+    end
+
+    local sign = signMount:FindFirstChild("christmasBossSign")
+    local plate = sign and sign:FindFirstChild("Plate")
+    local content = plate and plate:FindFirstChild("Content")
+    local status = content and content:FindFirstChild("Status")
+
+    if status and status:IsA("TextLabel") then
+        local text = string.lower(status.Text or "")
+        return string.find(text, "alive") ~= nil
+    end
+
+    return nil
+end
+
+local ChristmasBossMap = {
+    ["Cookie Crusher"] = {
+        tier = 1,
+        fallbackChest = "Chest_CookieCrusherChest_T1",
+        getBoss = function()
+            local folder = Workspace:FindFirstChild("Cookie Crusher")
+            return folder and folder:FindFirstChild("Boss_CookieCrusher_Boss__Boss_CookieCrusher_Body")
+        end,
+    },
+    ["Frostfang Yeti"] = {
+        tier = 2,
+        fallbackChest = "Chest_FrostfangChest_T2",
+        getBoss = function()
+            local folder = Workspace:FindFirstChild("Frostfang Yeti")
+            return folder and folder:FindFirstChild("Boss_FrostfangYeti_Boss__Boss_FrostfangYeti_Atlas")
+        end,
+    },
+    ["Peppermint Commander"] = {
+        tier = 3,
+        fallbackChest = "Chest_PeppermintChest_T3",
+        getBoss = function()
+            local folder = Workspace:FindFirstChild("Peppermint Commander")
+            return folder and folder:FindFirstChild("Boss_PeppermintCommander_Boss__Boss_PeppermintCommander_Atlas")
+        end,
+    },
+    ["Krampus Warlord"] = {
+        tier = 4,
+        fallbackChest = "Chest_KrampusStrongbox_T4",
+        getBoss = function()
+            local folder = Workspace:FindFirstChild("Krampus Warlord")
+            return folder and folder:FindFirstChild("Boss_KrampusWarlord_Boss__Boss_KrampusWarlord_Atlas")
+        end,
+    },
+    ["North Star Titan"] = {
+        tier = 5,
+        fallbackChest = "Chest_NorthStarVault_T5",
+        getBoss = function()
+            local folder = Workspace:FindFirstChild("North Star Titan")
+            return folder and folder:FindFirstChild("Boss_NorthStarTitan_Boss__Boss_NorthStarTitan_GoldDark")
+        end,
+    },
+}
+
+local ChristmasBossList = {
+    "North Star Titan",
+    "Krampus Warlord",
+    "Peppermint Commander",
+    "Frostfang Yeti",
+    "Cookie Crusher",
+}
+
+local function GetSortedSelectedBosses()
+    local list = {}
+    for name, isSelected in pairs(SelectedChristmasBosses) do
+        if isSelected and ChristmasBossMap[name] then
+            table.insert(list, name)
+        end
+    end
+    table.sort(list, function(a, b)
+        return ChristmasBossMap[a].tier > ChristmasBossMap[b].tier
+    end)
+    return list
+end
+
+local SelectedLabel = ChristmasSection:NewLabel("Selected: None")
+
+local function UpdateSelectedLabel()
+    local sorted = GetSortedSelectedBosses()
+    if #sorted == 0 then
+        SelectedLabel:UpdateLabel("Selected: None")
+    else
+        local shortNames = {}
+        for _, name in ipairs(sorted) do
+            table.insert(shortNames, "T" .. tostring(ChristmasBossMap[name].tier))
+        end
+        SelectedLabel:UpdateLabel("Selected: " .. table.concat(shortNames, " -> "))
+    end
+end
+
+local function RunMultiChristmasLoop(myToken)
+    task.spawn(function()
+        local punchTick = 0
+        while AutoChristmasBoss and ChristmasToken == myToken do
+            local queue = GetSortedSelectedBosses()
+            if #queue == 0 then
+                task.wait(0.3)
+                continue
+            end
+
+            for _, bossName in ipairs(queue) do
+                if not AutoChristmasBoss or ChristmasToken ~= myToken then
+                    break
+                end
+
+                local entry = ChristmasBossMap[bossName]
+                local foughtBoss = false
+                
+                while AutoChristmasBoss and ChristmasToken == myToken and SelectedChristmasBosses[bossName] do
+                    local aliveStatus = IsChristmasBossAlive(entry.tier)
+                    local boss = entry.getBoss()
+                    local isAlive = (aliveStatus == true) or (aliveStatus == nil and boss and boss.Parent ~= nil)
+
+                    if isAlive and boss and boss.Parent then
+                        foughtBoss = true
+                        local pos = GetCenterPositionFromTarget(boss, ChristmasHeight)
+                        if pos then
+                            TeleportToPosition(pos, true)
+                        end
+                        if tick() - punchTick >= 0.1 then
+                            punchTick = tick()
+                            DoPunchAttack()
+                        end
+                        task.wait(0.05)
+                    else
+                        break
+                    end
+                end
+
+                if AutoChristmasBoss and ChristmasToken == myToken and SelectedChristmasBosses[bossName] and foughtBoss then
+                    local chestTarget = GetChristmasChestAttachment(entry.tier)
+                        or GetChristmasChestFallback(entry.tier, entry.fallbackChest)
+                    local baseChestPos = GetCenterPositionFromTarget(chestTarget, 0)
+
+                    if baseChestPos then
+                        local safeChestPos = baseChestPos + Vector3.new(5, 4, 0)
+                        TeleportToPosition(safeChestPos, false)
+
+                        local prompt = FindActivePrompt(chestTarget)
+                        if prompt then
+                            TriggerPrompt(prompt)
+                            task.wait(0.35)
+                        end
+                    end
+                end
+            end
+
+            task.wait(0.1)
+        end
+    end)
+end
+
+ChristmasSection:NewDropdown("Add/Remove Boss (Multi)", nil, ChristmasBossList, function(selected)
+    SelectedChristmasBosses[selected] = not SelectedChristmasBosses[selected]
+    UpdateSelectedLabel()
+end)
+
+ChristmasSection:NewToggle("Auto Christmas Boss", false, function(state)
+    AutoChristmasBoss = state
+    ChristmasToken += 1
+
+    if not state then
+        return
+    end
+
+    StopBoss1to5()
+    RunMultiChristmasLoop(ChristmasToken)
+end)
+
+ChristmasSection:NewSlider("TP Height (Christmas)", nil, -15, 100, function(value)
+    ChristmasHeight = value
+end)
+
+print("ZTE HUB")
