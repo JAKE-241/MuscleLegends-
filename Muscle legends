@@ -350,20 +350,116 @@ local function UnequipAllPets(petsMap)
     end
 end
 
+-- ==========================================
+-- FAST REBIRTH SECTION (MULTI-SELECT + DUPLICATE PETS)
+-- ==========================================
+local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
+
+local isFastRebirth = false
+local rebirthDelay = 1
+
+-- Multi-select tables: [displayName] = true/false
+local selectedPets1 = {}
+local selectedPowerUps1 = {}
+local selectedPets2 = {}
+local selectedPowerUps2 = {}
+
+-- Helper: Kunin LAHAT ng instances (kasama duplicates) na may #1, #2, etc.
+local function GetAllItemsWithDuplicates(folder)
+    local displayNames = {}
+    local itemMap = {}
+    local nameCounts = {}
+
+    local function registerItem(item)
+        local baseName = item.Name
+        nameCounts[baseName] = (nameCounts[baseName] or 0) + 1
+        local count = nameCounts[baseName]
+
+        local displayName = baseName .. " #" .. tostring(count)
+        itemMap[displayName] = item
+        table.insert(displayNames, displayName)
+    end
+
+    if folder then
+        for _, child in ipairs(folder:GetChildren()) do
+            if child:IsA("Folder") then
+                for _, item in ipairs(child:GetChildren()) do
+                    registerItem(item)
+                end
+            else
+                registerItem(child)
+            end
+        end
+    end
+
+    if #displayNames == 0 then
+        table.insert(displayNames, "None")
+    end
+    table.sort(displayNames)
+    return displayNames, itemMap
+end
+
+local function GetEquipRemote()
+    local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+    return rEvents and rEvents:FindFirstChild("equipPetEvent")
+end
+
+local function EquipItem(itemObj)
+    local remote = GetEquipRemote()
+    if remote and itemObj then
+        pcall(function()
+            remote:FireServer("equipPet", itemObj)
+        end)
+    end
+end
+
+local function UnequipAllPets(petsMap)
+    local remote = GetEquipRemote()
+    if not remote then return end
+    for _, itemObj in pairs(petsMap) do
+        pcall(function()
+            remote:FireServer("unequipPet", itemObj)
+        end)
+    end
+end
+
+-- Helper: Format ng selected label
+local function GetSelectedText(tbl)
+    local list = {}
+    for name, isSelected in pairs(tbl) do
+        if isSelected and name ~= "None" then
+            table.insert(list, name)
+        end
+    end
+    table.sort(list)
+    if #list == 0 then
+        return "None"
+    end
+    return table.concat(list, ", ")
+end
+
 -- Initial load ng folders
 local petsFolder = Player:FindFirstChild("petsFolder")
 local powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
 
-local petNames, petsMap = GetAllItemsInFolder(petsFolder)
-local powerUpNames, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+local petNames, petsMap = GetAllItemsWithDuplicates(petsFolder)
+local powerUpNames, powerUpsMap = GetAllItemsWithDuplicates(powerUpsFolder)
 
--- FIRST SET (Equip bago mag-unequip)
-local pet1Dropdown = FastRebirthSection:NewDropdown("Pet (Before Rebirth)", "Select first pet", petNames, function(opt)
-    selectedPet1 = opt
+-- LABELS PARA SA SET 1
+local set1PetsLabel = FastRebirthSection:NewLabel("Before Pets: None")
+local set1PowerLabel = FastRebirthSection:NewLabel("Before PowerUps: None")
+
+-- FIRST SET (MULTI-SELECT)
+local pet1Dropdown = FastRebirthSection:NewDropdown("Pets Before (Multi)", "Toggle pets to equip", petNames, function(opt)
+    if opt == "None" then return end
+    selectedPets1[opt] = not selectedPets1[opt]
+    set1PetsLabel:UpdateLabel("Before Pets: " .. GetSelectedText(selectedPets1))
 end)
 
-local powerUp1Dropdown = FastRebirthSection:NewDropdown("Power Up (Before Rebirth)", "Select first power up", powerUpNames, function(opt)
-    selectedPowerUp1 = opt
+local powerUp1Dropdown = FastRebirthSection:NewDropdown("PowerUps Before (Multi)", "Toggle power ups", powerUpNames, function(opt)
+    if opt == "None" then return end
+    selectedPowerUps1[opt] = not selectedPowerUps1[opt]
+    set1PowerLabel:UpdateLabel("Before PowerUps: " .. GetSelectedText(selectedPowerUps1))
 end)
 
 -- SLIDER DELAY
@@ -371,21 +467,29 @@ FastRebirthSection:NewSlider("Equip Delay (sec)", "Delay before rebirth", 0, 10,
     rebirthDelay = val
 end)
 
--- SECOND SET (Equip pagkatapos mag-unequip all)
-local pet2Dropdown = FastRebirthSection:NewDropdown("Pet (After Unequip)", "Select second pet", petNames, function(opt)
-    selectedPet2 = opt
+-- LABELS PARA SA SET 2
+local set2PetsLabel = FastRebirthSection:NewLabel("After Pets: None")
+local set2PowerLabel = FastRebirthSection:NewLabel("After PowerUps: None")
+
+-- SECOND SET (MULTI-SELECT)
+local pet2Dropdown = FastRebirthSection:NewDropdown("Pets After (Multi)", "Toggle pets after unequip", petNames, function(opt)
+    if opt == "None" then return end
+    selectedPets2[opt] = not selectedPets2[opt]
+    set2PetsLabel:UpdateLabel("After Pets: " .. GetSelectedText(selectedPets2))
 end)
 
-local powerUp2Dropdown = FastRebirthSection:NewDropdown("Power Up (After Unequip)", "Select second power up", powerUpNames, function(opt)
-    selectedPowerUp2 = opt
+local powerUp2Dropdown = FastRebirthSection:NewDropdown("PowerUps After (Multi)", "Toggle power ups after", powerUpNames, function(opt)
+    if opt == "None" then return end
+    selectedPowerUps2[opt] = not selectedPowerUps2[opt]
+    set2PowerLabel:UpdateLabel("After PowerUps: " .. GetSelectedText(selectedPowerUps2))
 end)
 
--- REFRESH BUTTON
+-- REFRESH & CLEAR BUTTONS
 FastRebirthSection:NewButton("Refresh Pets & PowerUps", "Reload folder items", function()
     petsFolder = Player:FindFirstChild("petsFolder")
     powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-    petNames, petsMap = GetAllItemsInFolder(petsFolder)
-    powerUpNames, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+    petNames, petsMap = GetAllItemsWithDuplicates(petsFolder)
+    powerUpNames, powerUpsMap = GetAllItemsWithDuplicates(powerUpsFolder)
 
     for _, dd in ipairs({ pet1Dropdown, pet2Dropdown }) do
         if type(dd) == "table" and type(dd.Refresh) == "function" then
@@ -399,24 +503,38 @@ FastRebirthSection:NewButton("Refresh Pets & PowerUps", "Reload folder items", f
     end
 end)
 
+FastRebirthSection:NewButton("Clear All Selections", "Reset multi-select", function()
+    table.clear(selectedPets1)
+    table.clear(selectedPowerUps1)
+    table.clear(selectedPets2)
+    table.clear(selectedPowerUps2)
+    set1PetsLabel:UpdateLabel("Before Pets: None")
+    set1PowerLabel:UpdateLabel("Before PowerUps: None")
+    set2PetsLabel:UpdateLabel("After Pets: None")
+    set2PowerLabel:UpdateLabel("After PowerUps: None")
+end)
+
 -- AUTO FAST REBIRTH TOGGLE
 FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
     isFastRebirth = value
     if isFastRebirth then
         task.spawn(function()
             while isFastRebirth do
-                -- Refresh maps para siguradong valid yung instance references
                 petsFolder = Player:FindFirstChild("petsFolder")
                 powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-                _, petsMap = GetAllItemsInFolder(petsFolder)
-                _, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+                _, petsMap = GetAllItemsWithDuplicates(petsFolder)
+                _, powerUpsMap = GetAllItemsWithDuplicates(powerUpsFolder)
 
-                -- 1. Equip first pet & power up
-                if selectedPet1 and selectedPet1 ~= "None" then
-                    EquipItem(petsMap[selectedPet1])
+                -- 1. Equip ALL selected pets & power ups (Set 1)
+                for displayName, isSelected in pairs(selectedPets1) do
+                    if isSelected and petsMap[displayName] then
+                        EquipItem(petsMap[displayName])
+                    end
                 end
-                if selectedPowerUp1 and selectedPowerUp1 ~= "None" then
-                    EquipItem(powerUpsMap[selectedPowerUp1])
+                for displayName, isSelected in pairs(selectedPowerUps1) do
+                    if isSelected and powerUpsMap[displayName] then
+                        EquipItem(powerUpsMap[displayName])
+                    end
                 end
 
                 -- 2. Wait 1 second then unequip all pets
@@ -424,12 +542,16 @@ FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
                 if not isFastRebirth then break end
                 UnequipAllPets(petsMap)
 
-                -- 3. Equip second pet & power up
-                if selectedPet2 and selectedPet2 ~= "None" then
-                    EquipItem(petsMap[selectedPet2])
+                -- 3. Equip ALL selected pets & power ups (Set 2)
+                for displayName, isSelected in pairs(selectedPets2) do
+                    if isSelected and petsMap[displayName] then
+                        EquipItem(petsMap[displayName])
+                    end
                 end
-                if selectedPowerUp2 and selectedPowerUp2 ~= "None" then
-                    EquipItem(powerUpsMap[selectedPowerUp2])
+                for displayName, isSelected in pairs(selectedPowerUps2) do
+                    if isSelected and powerUpsMap[displayName] then
+                        EquipItem(powerUpsMap[displayName])
+                    end
                 end
 
                 -- 4. Wait for slider delay
