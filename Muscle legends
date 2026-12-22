@@ -276,17 +276,21 @@ end)
 
 
 -- ==========================================
--- FAST REBIRTH SECTION (SLOT-BASED LOADOUTS)
+-- FAST REBIRTH SECTION (10s LOOP, START WITH RESTORE + 1s POST-REBIRTH WAIT)
 -- ==========================================
 local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
 
 local isFastRebirth = false
-local rebirthDelay = 0.5
+local rebirthRunId = 0
+local REBIRTH_CYCLE_SECONDS = 10
+local EARLY_REBIRTH_OFFSET = 2 -- fires around 8s inside the 10s cycle
+local EQUIP_SETTLE_WAIT = 0.15
+local POST_REBIRTH_RESTORE_WAIT = 1 -- wait 1s so server registers rebirth before restoring
 
 local rebirthLoadoutSlot = 4
 local afterRebirthLoadoutSlot = 1
 
-FastRebirthSection:NewLabel("Enter slot numbers only (ex: 4 = Rebirth, 1 = Main/After Rebirth)")
+FastRebirthSection:NewLabel("10s loop | Starts on After-Rebirth, 1s wait before restore")
 
 local function ParseSlotNumber(txt)
     local digits = tostring(txt or ""):match("%d+")
@@ -297,75 +301,125 @@ local function ParseSlotNumber(txt)
     return nil
 end
 
+local function SafeInvoke(remote, ...)
+    if not remote then return false, nil end
+    local args = { ... }
+    local done = false
+    local ok = false
+    local result = nil
+
+    task.spawn(function()
+        ok, result = pcall(function()
+            return remote:InvokeServer(table.unpack(args))
+        end)
+        done = true
+    end)
+
+    local elapsed = 0
+    while not done and elapsed < 2.5 do
+        elapsed += task.wait(0.05)
+    end
+
+    return ok and done, result
+end
+
 local function EquipLoadoutSlot(slotNumber)
     if not slotNumber then return false end
     local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
     local loadoutRemote = rEvents and rEvents:FindFirstChild("loadoutRemote")
-    if not loadoutRemote then return false end
+    if not loadoutRemote then
+        warn("[FastRebirth] loadoutRemote not found")
+        return false
+    end
 
-    local ok = pcall(function()
-        loadoutRemote:InvokeServer("Equip", {
-            Slot = slotNumber
-        })
-    end)
+    local ok = SafeInvoke(loadoutRemote, "Equip", { Slot = slotNumber })
+    if not ok then
+        warn("[FastRebirth] Failed equipping slot " .. tostring(slotNumber))
+    end
     return ok
 end
 
-FastRebirthSection:NewTextBox("Rebirth Loadout Slot", "Slot equipped before rebirth (ex: 4)", function(txt)
+local function WaitUntilCycleTime(cycleStart, targetSeconds, runId)
+    while isFastRebirth and rebirthRunId == runId do
+        local remaining = targetSeconds - (os.clock() - cycleStart)
+        if remaining <= 0 then
+            break
+        end
+        task.wait(math.min(0.05, remaining))
+    end
+end
+
+FastRebirthSection:NewTextBox("Rebirth Loadout Slot", "Slot before rebirth (ex: 4)", function(txt)
     local parsed = ParseSlotNumber(txt)
     if parsed then
         rebirthLoadoutSlot = parsed
     end
 end)
 
-FastRebirthSection:NewTextBox("After Rebirth Loadout Slot", "Slot restored after rebirth (ex: 1)", function(txt)
+FastRebirthSection:NewTextBox("After Rebirth Loadout Slot", "Slot after rebirth (ex: 1)", function(txt)
     local parsed = ParseSlotNumber(txt)
     if parsed then
         afterRebirthLoadoutSlot = parsed
     end
 end)
 
-FastRebirthSection:NewSlider("Rebirth Delay (sec)", "Delay after equipping rebirth slot", 0, 5, function(val)
-    rebirthDelay = val
-end)
-
 FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
     isFastRebirth = value
-    if isFastRebirth then
-        if not rebirthLoadoutSlot or not afterRebirthLoadoutSlot then
-            isFastRebirth = false
-            return
-        end
+    rebirthRunId += 1
+    local myRunId = rebirthRunId
 
-        task.spawn(function()
-            while isFastRebirth do
-                -- 1. Equip rebirth loadout slot
-                EquipLoadoutSlot(rebirthLoadoutSlot)
-
-                if rebirthDelay > 0 then
-                    task.wait(rebirthDelay)
-                end
-                if not isFastRebirth then break end
-
-                -- 2. Fire rebirth request
-                local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
-                local rebirthRemote = rEvents and rEvents:FindFirstChild("rebirthRemote")
-                if rebirthRemote then
-                    pcall(function()
-                        rebirthRemote:InvokeServer("rebirthRequest")
-                    end)
-                end
-
-                task.wait(0.25)
-                if not isFastRebirth then break end
-
-                -- 3. Restore main / after-rebirth loadout slot
-                EquipLoadoutSlot(afterRebirthLoadoutSlot)
-
-                task.wait(0.25)
-            end
-        end)
+    if not isFastRebirth then
+        return
     end
+
+    if not rebirthLoadoutSlot or not afterRebirthLoadoutSlot then
+        warn("[FastRebirth] Invalid slot numbers")
+        isFastRebirth = false
+        return
+    end
+
+    task.spawn(function()
+        -- Initial equip of After-Rebirth / farming slot on toggle ON
+        EquipLoadoutSlot(afterRebirthLoadoutSlot)
+
+        while isFastRebirth and rebirthRunId == myRunId do
+            local cycleStart = os.clock()
+            local earlyTriggerAt = math.max(0, REBIRTH_CYCLE_SECONDS - EARLY_REBIRTH_OFFSET)
+
+            -- 1. Wait until 2s before the 10s mark
+            WaitUntilCycleTime(cycleStart, earlyTriggerAt, myRunId)
+            if not isFastRebirth or rebirthRunId ~= myRunId then break end
+
+            -- 2. Equip Rebirth Slot early + fire rebirthRequest
+            EquipLoadoutSlot(rebirthLoadoutSlot)
+
+            if EQUIP_SETTLE_WAIT > 0 then
+                task.wait(EQUIP_SETTLE_WAIT)
+            end
+            if not isFastRebirth or rebirthRunId ~= myRunId then break end
+
+            local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+            local rebirthRemote = rEvents and rEvents:FindFirstChild("rebirthRemote")
+            if rebirthRemote then
+                SafeInvoke(rebirthRemote, "rebirthRequest")
+            end
+
+            -- 3. Wait 1s so server reads the rebirth before restoring loadout
+            if POST_REBIRTH_RESTORE_WAIT > 0 then
+                task.wait(POST_REBIRTH_RESTORE_WAIT)
+            end
+            if not isFastRebirth or rebirthRunId ~= myRunId then break end
+
+            local restored = EquipLoadoutSlot(afterRebirthLoadoutSlot)
+            if not restored then
+                task.wait(0.35)
+                EquipLoadoutSlot(afterRebirthLoadoutSlot)
+            end
+
+            -- 4. Lock total cycle length to 10 seconds
+            WaitUntilCycleTime(cycleStart, REBIRTH_CYCLE_SECONDS, myRunId)
+        end
+    end)
 end)
 
 
