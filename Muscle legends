@@ -274,6 +274,186 @@ FastRepSection:NewToggle("Auto Rep", false, function(value)
     end
 end)
 
+-- ==========================================
+-- FAST REBIRTH SECTION
+-- ==========================================
+local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
+
+local isFastRebirth = false
+local rebirthDelay = 1
+
+local selectedPet1 = nil
+local selectedPowerUp1 = nil
+local selectedPet2 = nil
+local selectedPowerUp2 = nil
+
+-- Helper: Kunin lahat ng pets/powerups kahit nasa loob ng rarity folders (ex: Unique, Epic, etc.)
+local function GetAllItemsInFolder(folder)
+    local names = {}
+    local map = {}
+
+    if folder then
+        for _, child in ipairs(folder:GetChildren()) do
+            if child:IsA("Folder") then
+                for _, item in ipairs(child:GetChildren()) do
+                    if not map[item.Name] then
+                        map[item.Name] = item
+                        table.insert(names, item.Name)
+                    end
+                end
+            else
+                if not map[child.Name] then
+                    map[child.Name] = child
+                    table.insert(names, child.Name)
+                end
+            end
+        end
+    end
+
+    if #names == 0 then
+        table.insert(names, "None")
+    end
+    table.sort(names)
+    return names, map
+end
+
+local function GetEquipRemote()
+    local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+    return rEvents and rEvents:FindFirstChild("equipPetEvent")
+end
+
+local function EquipItem(itemObj)
+    local remote = GetEquipRemote()
+    if remote and itemObj then
+        pcall(function()
+            remote:FireServer("equipPet", itemObj)
+        end)
+    end
+end
+
+local function UnequipItem(itemObj)
+    local remote = GetEquipRemote()
+    if remote and itemObj then
+        pcall(function()
+            remote:FireServer("unequipPet", itemObj)
+        end)
+    end
+end
+
+local function UnequipAllPets(petsMap)
+    local remote = GetEquipRemote()
+    if not remote then return end
+    for _, itemObj in pairs(petsMap) do
+        pcall(function()
+            remote:FireServer("unequipPet", itemObj)
+        end)
+    end
+end
+
+-- Initial load ng folders
+local petsFolder = Player:FindFirstChild("petsFolder")
+local powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
+
+local petNames, petsMap = GetAllItemsInFolder(petsFolder)
+local powerUpNames, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+
+-- FIRST SET (Equip bago mag-unequip)
+local pet1Dropdown = FastRebirthSection:NewDropdown("Pet (Before Rebirth)", "Select first pet", petNames, function(opt)
+    selectedPet1 = opt
+end)
+
+local powerUp1Dropdown = FastRebirthSection:NewDropdown("Power Up (Before Rebirth)", "Select first power up", powerUpNames, function(opt)
+    selectedPowerUp1 = opt
+end)
+
+-- SLIDER DELAY
+FastRebirthSection:NewSlider("Equip Delay (sec)", "Delay before rebirth", 0, 10, function(val)
+    rebirthDelay = val
+end)
+
+-- SECOND SET (Equip pagkatapos mag-unequip all)
+local pet2Dropdown = FastRebirthSection:NewDropdown("Pet (After Unequip)", "Select second pet", petNames, function(opt)
+    selectedPet2 = opt
+end)
+
+local powerUp2Dropdown = FastRebirthSection:NewDropdown("Power Up (After Unequip)", "Select second power up", powerUpNames, function(opt)
+    selectedPowerUp2 = opt
+end)
+
+-- REFRESH BUTTON
+FastRebirthSection:NewButton("Refresh Pets & PowerUps", "Reload folder items", function()
+    petsFolder = Player:FindFirstChild("petsFolder")
+    powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
+    petNames, petsMap = GetAllItemsInFolder(petsFolder)
+    powerUpNames, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+
+    for _, dd in ipairs({ pet1Dropdown, pet2Dropdown }) do
+        if type(dd) == "table" and type(dd.Refresh) == "function" then
+            pcall(function() dd:Refresh(petNames, true) end)
+        end
+    end
+    for _, dd in ipairs({ powerUp1Dropdown, powerUp2Dropdown }) do
+        if type(dd) == "table" and type(dd.Refresh) == "function" then
+            pcall(function() dd:Refresh(powerUpNames, true) end)
+        end
+    end
+end)
+
+-- AUTO FAST REBIRTH TOGGLE
+FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
+    isFastRebirth = value
+    if isFastRebirth then
+        task.spawn(function()
+            while isFastRebirth do
+                -- Refresh maps para siguradong valid yung instance references
+                petsFolder = Player:FindFirstChild("petsFolder")
+                powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
+                _, petsMap = GetAllItemsInFolder(petsFolder)
+                _, powerUpsMap = GetAllItemsInFolder(powerUpsFolder)
+
+                -- 1. Equip first pet & power up
+                if selectedPet1 and selectedPet1 ~= "None" then
+                    EquipItem(petsMap[selectedPet1])
+                end
+                if selectedPowerUp1 and selectedPowerUp1 ~= "None" then
+                    EquipItem(powerUpsMap[selectedPowerUp1])
+                end
+
+                -- 2. Wait 1 second then unequip all pets
+                task.wait(1)
+                if not isFastRebirth then break end
+                UnequipAllPets(petsMap)
+
+                -- 3. Equip second pet & power up
+                if selectedPet2 and selectedPet2 ~= "None" then
+                    EquipItem(petsMap[selectedPet2])
+                end
+                if selectedPowerUp2 and selectedPowerUp2 ~= "None" then
+                    EquipItem(powerUpsMap[selectedPowerUp2])
+                end
+
+                -- 4. Wait for slider delay
+                if rebirthDelay > 0 then
+                    task.wait(rebirthDelay)
+                end
+                if not isFastRebirth then break end
+
+                -- 5. Fire Rebirth
+                local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+                local rebirthRemote = rEvents and rEvents:FindFirstChild("rebirthRemote")
+                if rebirthRemote then
+                    pcall(function()
+                        rebirthRemote:InvokeServer("rebirthRequest")
+                    end)
+                end
+
+                task.wait(0.2)
+            end
+        end)
+    end
+end)
+
+
 
 local BossTab = Window:NewTab("Auto Boss")
 
