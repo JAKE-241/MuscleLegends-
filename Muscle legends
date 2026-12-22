@@ -274,293 +274,80 @@ FastRepSection:NewToggle("Auto Rep", false, function(value)
     end
 end)
 
+
 -- ==========================================
--- FAST REBIRTH SECTION (ALL EXCLUSIVE PETS + UNIQUE POWERUPS)
+-- FAST REBIRTH SECTION (SLOT-BASED LOADOUTS)
 -- ==========================================
 local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
 
 local isFastRebirth = false
-local rebirthDelay = 0.3
+local rebirthDelay = 0.5
 
-local selectedExclusivePets = {}
-local selectedUniquePowerUps = {}
-local savedEquippedSnapshot = {}
+local rebirthLoadoutSlot = 4
+local afterRebirthLoadoutSlot = 1
 
--- Filter: Lahat ng Exclusive pets lang sa loob ng petsFolder (may #1, #2 para sa duplicates)
-local function GetExclusivePets(petsFolder)
-    local names = {}
-    local map = {}
-    local counts = {}
+FastRebirthSection:NewLabel("Enter slot numbers only (ex: 4 = Rebirth, 1 = Main/After Rebirth)")
 
-    local function tryAdd(item)
-        counts[item.Name] = (counts[item.Name] or 0) + 1
-        local label = item.Name .. " #" .. tostring(counts[item.Name])
-        map[label] = item
-        table.insert(names, label)
+local function ParseSlotNumber(txt)
+    local digits = tostring(txt or ""):match("%d+")
+    local num = tonumber(digits)
+    if num and num >= 1 then
+        return math.floor(num)
     end
-
-    if petsFolder then
-        local exclusiveFolder = petsFolder:FindFirstChild("Exclusive")
-        if exclusiveFolder then
-            for _, item in ipairs(exclusiveFolder:GetChildren()) do
-                tryAdd(item)
-            end
-        else
-            for _, child in ipairs(petsFolder:GetChildren()) do
-                if string.lower(child.Name):find("exclusive", 1, true) then
-                    if child:IsA("Folder") then
-                        for _, item in ipairs(child:GetChildren()) do
-                            tryAdd(item)
-                        end
-                    else
-                        tryAdd(child)
-                    end
-                end
-            end
-        end
-    end
-
-    if #names == 0 then
-        table.insert(names, "None")
-    end
-    table.sort(names)
-    return names, map
+    return nil
 end
 
--- Filter: Unique lang sa powerUpsFolder
-local function GetUniquePowerUps(powerUpsFolder)
-    local names = {}
-    local map = {}
-    local counts = {}
-
-    local function tryAdd(item)
-        counts[item.Name] = (counts[item.Name] or 0) + 1
-        local label = item.Name .. " #" .. tostring(counts[item.Name])
-        map[label] = item
-        table.insert(names, label)
-    end
-
-    if powerUpsFolder then
-        local uniqueFolder = powerUpsFolder:FindFirstChild("Unique")
-        if uniqueFolder then
-            for _, item in ipairs(uniqueFolder:GetChildren()) do
-                tryAdd(item)
-            end
-        else
-            for _, child in ipairs(powerUpsFolder:GetChildren()) do
-                if string.lower(child.Name):find("unique", 1, true) then
-                    if child:IsA("Folder") then
-                        for _, item in ipairs(child:GetChildren()) do
-                            tryAdd(item)
-                        end
-                    else
-                        tryAdd(child)
-                    end
-                end
-            end
-        end
-    end
-
-    if #names == 0 then
-        table.insert(names, "None")
-    end
-    table.sort(names)
-    return names, map
-end
-
-local function GetAllItemsMap(folder)
-    local map = {}
-    if not folder then return map end
-    for _, child in ipairs(folder:GetChildren()) do
-        if child:IsA("Folder") then
-            for _, item in ipairs(child:GetChildren()) do
-                map[item] = true
-            end
-        else
-            map[child] = true
-        end
-    end
-    return map
-end
-
-local function GetEquipRemote()
+local function EquipLoadoutSlot(slotNumber)
+    if not slotNumber then return false end
     local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
-    return rEvents and rEvents:FindFirstChild("equipPetEvent")
+    local loadoutRemote = rEvents and rEvents:FindFirstChild("loadoutRemote")
+    if not loadoutRemote then return false end
+
+    local ok = pcall(function()
+        loadoutRemote:InvokeServer("Equip", {
+            Slot = slotNumber
+        })
+    end)
+    return ok
 end
 
-local function EquipItem(itemObj)
-    local remote = GetEquipRemote()
-    if remote and itemObj then
-        pcall(function()
-            remote:FireServer("equipPet", itemObj)
-        end)
+FastRebirthSection:NewTextBox("Rebirth Loadout Slot", "Slot equipped before rebirth (ex: 4)", function(txt)
+    local parsed = ParseSlotNumber(txt)
+    if parsed then
+        rebirthLoadoutSlot = parsed
     end
-end
-
-local function UnequipItem(itemObj)
-    local remote = GetEquipRemote()
-    if remote and itemObj then
-        pcall(function()
-            remote:FireServer("unequipPet", itemObj)
-        end)
-    end
-end
-
-local function UnequipAllFromFolder(folder)
-    local remote = GetEquipRemote()
-    if not remote or not folder then return end
-    for itemObj in pairs(GetAllItemsMap(folder)) do
-        pcall(function()
-            remote:FireServer("unequipPet", itemObj)
-        end)
-    end
-end
-
-local function IsItemEquipped(itemObj)
-    if not itemObj then return false end
-    if itemObj:GetAttribute("Equipped") == true then return true end
-    local boolVal = itemObj:FindFirstChild("Equipped")
-    if boolVal and boolVal:IsA("BoolValue") and boolVal.Value == true then
-        return true
-    end
-    for _, child in ipairs(itemObj:GetChildren()) do
-        if child:IsA("BoolValue") and (string.lower(child.Name):find("equip") or string.lower(child.Name):find("active")) and child.Value == true then
-            return true
-        end
-    end
-    return false
-end
-
-local function CaptureSnapshot(petsFolder, powerUpsFolder)
-    local snap = {}
-    for itemObj in pairs(GetAllItemsMap(petsFolder)) do
-        if IsItemEquipped(itemObj) then
-            table.insert(snap, itemObj)
-        end
-    end
-    for itemObj in pairs(GetAllItemsMap(powerUpsFolder)) do
-        if IsItemEquipped(itemObj) then
-            table.insert(snap, itemObj)
-        end
-    end
-    return snap
-end
-
-local function GetSelectedText(tbl)
-    local list = {}
-    for k, v in pairs(tbl) do
-        if v and k ~= "None" then
-            table.insert(list, k)
-        end
-    end
-    table.sort(list)
-    return #list > 0 and table.concat(list, ", ") or "None"
-end
-
--- Initial load
-local petsFolder = Player:FindFirstChild("petsFolder")
-local powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-
-local exclusivePetNames, exclusivePetMap = GetExclusivePets(petsFolder)
-local uniquePowerNames, uniquePowerMap = GetUniquePowerUps(powerUpsFolder)
-
--- UI
-local exclusiveLabel = FastRebirthSection:NewLabel("Exclusive Pets: None")
-local uniqueLabel = FastRebirthSection:NewLabel("Unique PowerUps: None")
-local snapLabel = FastRebirthSection:NewLabel("Saved Backup: 0 items")
-
-local exclusiveDropdown = FastRebirthSection:NewDropdown("Exclusive Pets (Multi)", "Select exclusive pets for rebirth", exclusivePetNames, function(opt)
-    if opt == "None" then return end
-    selectedExclusivePets[opt] = not selectedExclusivePets[opt]
-    exclusiveLabel:UpdateLabel("Exclusive Pets: " .. GetSelectedText(selectedExclusivePets))
 end)
 
-local uniqueDropdown = FastRebirthSection:NewDropdown("Unique PowerUps (Multi)", "Select unique powerups", uniquePowerNames, function(opt)
-    if opt == "None" then return end
-    selectedUniquePowerUps[opt] = not selectedUniquePowerUps[opt]
-    uniqueLabel:UpdateLabel("Unique PowerUps: " .. GetSelectedText(selectedUniquePowerUps))
+FastRebirthSection:NewTextBox("After Rebirth Loadout Slot", "Slot restored after rebirth (ex: 1)", function(txt)
+    local parsed = ParseSlotNumber(txt)
+    if parsed then
+        afterRebirthLoadoutSlot = parsed
+    end
 end)
 
-FastRebirthSection:NewSlider("Rebirth Delay (sec)", "Delay before rebirthRequest", 0, 5, function(val)
+FastRebirthSection:NewSlider("Rebirth Delay (sec)", "Delay after equipping rebirth slot", 0, 5, function(val)
     rebirthDelay = val
-end)
-
-FastRebirthSection:NewButton("Save Current Equipped", "Backup equipped pets/powerups", function()
-    petsFolder = Player:FindFirstChild("petsFolder")
-    powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-    local snap = CaptureSnapshot(petsFolder, powerUpsFolder)
-    if #snap > 0 then
-        savedEquippedSnapshot = snap
-        snapLabel:UpdateLabel("Saved Backup: " .. tostring(#savedEquippedSnapshot) .. " items")
-    else
-        snapLabel:UpdateLabel("Saved Backup: Auto-detect empty")
-    end
-end)
-
-FastRebirthSection:NewButton("Refresh Lists", "Reload Exclusive pets & Unique powerups", function()
-    petsFolder = Player:FindFirstChild("petsFolder")
-    powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-    exclusivePetNames, exclusivePetMap = GetExclusivePets(petsFolder)
-    uniquePowerNames, uniquePowerMap = GetUniquePowerUps(powerUpsFolder)
-
-    if type(exclusiveDropdown) == "table" and type(exclusiveDropdown.Refresh) == "function" then
-        pcall(function() exclusiveDropdown:Refresh(exclusivePetNames, true) end)
-    end
-    if type(uniqueDropdown) == "table" and type(uniqueDropdown.Refresh) == "function" then
-        pcall(function() uniqueDropdown:Refresh(uniquePowerNames, true) end)
-    end
 end)
 
 FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
     isFastRebirth = value
     if isFastRebirth then
+        if not rebirthLoadoutSlot or not afterRebirthLoadoutSlot then
+            isFastRebirth = false
+            return
+        end
+
         task.spawn(function()
-            petsFolder = Player:FindFirstChild("petsFolder")
-            powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-            _, exclusivePetMap = GetExclusivePets(petsFolder)
-            _, uniquePowerMap = GetUniquePowerUps(powerUpsFolder)
-
-            local initSnap = CaptureSnapshot(petsFolder, powerUpsFolder)
-            if #initSnap > 0 then
-                savedEquippedSnapshot = initSnap
-                snapLabel:UpdateLabel("Saved Backup: " .. tostring(#savedEquippedSnapshot) .. " items")
-            end
-
             while isFastRebirth do
-                petsFolder = Player:FindFirstChild("petsFolder")
-                powerUpsFolder = Player:FindFirstChild("powerUpsFolder")
-                _, exclusivePetMap = GetExclusivePets(petsFolder)
-                _, uniquePowerMap = GetUniquePowerUps(powerUpsFolder)
-
-                local currentSnap = CaptureSnapshot(petsFolder, powerUpsFolder)
-                if #currentSnap > 0 then
-                    savedEquippedSnapshot = currentSnap
-                end
-
-                -- 1. Unequip all muna
-                UnequipAllFromFolder(petsFolder)
-                UnequipAllFromFolder(powerUpsFolder)
-                task.wait(0.15)
-                if not isFastRebirth then break end
-
-                -- 2. Equip napiling Exclusive pets & Unique powerups bago mag-rebirth
-                for name, isSel in pairs(selectedExclusivePets) do
-                    if isSel and exclusivePetMap[name] then
-                        EquipItem(exclusivePetMap[name])
-                    end
-                end
-                for name, isSel in pairs(selectedUniquePowerUps) do
-                    if isSel and uniquePowerMap[name] then
-                        EquipItem(uniquePowerMap[name])
-                    end
-                end
+                -- 1. Equip rebirth loadout slot
+                EquipLoadoutSlot(rebirthLoadoutSlot)
 
                 if rebirthDelay > 0 then
                     task.wait(rebirthDelay)
                 end
                 if not isFastRebirth then break end
 
-                -- 3. Fire rebirth
+                -- 2. Fire rebirth request
                 local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
                 local rebirthRemote = rEvents and rEvents:FindFirstChild("rebirthRemote")
                 if rebirthRemote then
@@ -569,34 +356,18 @@ FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
                     end)
                 end
 
-                task.wait(0.2)
+                task.wait(0.25)
                 if not isFastRebirth then break end
 
-                -- 4. Unequip yung mga naka-select sa dropdowns
-                for name, isSel in pairs(selectedExclusivePets) do
-                    if isSel and exclusivePetMap[name] then
-                        UnequipItem(exclusivePetMap[name])
-                    end
-                end
-                for name, isSel in pairs(selectedUniquePowerUps) do
-                    if isSel and uniquePowerMap[name] then
-                        UnequipItem(uniquePowerMap[name])
-                    end
-                end
-                task.wait(0.15)
+                -- 3. Restore main / after-rebirth loadout slot
+                EquipLoadoutSlot(afterRebirthLoadoutSlot)
 
-                -- 5. Ibalik lahat ng dati mong naka-equip na pets/powerups
-                for _, itemObj in ipairs(savedEquippedSnapshot) do
-                    if itemObj and itemObj.Parent then
-                        EquipItem(itemObj)
-                    end
-                end
-
-                task.wait(0.2)
+                task.wait(0.25)
             end
         end)
     end
 end)
+
 
 
 local BossTab = Window:NewTab("Auto Boss")
