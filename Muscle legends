@@ -274,23 +274,22 @@ FastRepSection:NewToggle("Auto Rep", false, function(value)
     end
 end)
 
-
 -- ==========================================
--- FAST REBIRTH SECTION (10s LOOP, START WITH RESTORE + 1s POST-REBIRTH WAIT)
+-- FAST REBIRTH SECTION (6.2s LOOP, START WITH RESTORE + 1s POST-REBIRTH WAIT)
 -- ==========================================
-local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
+local FastRebirthSection = HomeTab:NewSection("FAST REBIRTH", false)
 
 local isFastRebirth = false
 local rebirthRunId = 0
-local REBIRTH_CYCLE_SECONDS = 10
-local EARLY_REBIRTH_OFFSET = 2 -- fires around 8s inside the 10s cycle
-local EQUIP_SETTLE_WAIT = 0.15
-local POST_REBIRTH_RESTORE_WAIT = 1 -- wait 1s so server registers rebirth before restoring
+local REBIRTH_CYCLE_SECONDS = 6.2
+local EARLY_REBIRTH_OFFSET = 2 -- fires around 4.2s inside the 6.2s cycle
+local EQUIP_SETTLE_WAIT = 0.1
+local POST_REBIRTH_RESTORE_WAIT = 1 -- wait 1s before equipping after-rebirth slot
 
 local rebirthLoadoutSlot = 4
 local afterRebirthLoadoutSlot = 1
 
-FastRebirthSection:NewLabel("10s loop | Starts on After-Rebirth, 1s wait before restore")
+FastRebirthSection:NewLabel("6.2s loop | Starts on After-Rebirth, 2s early, 1s restore wait")
 
 local function ParseSlotNumber(txt)
     local digits = tostring(txt or ""):match("%d+")
@@ -386,7 +385,7 @@ FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
             local cycleStart = os.clock()
             local earlyTriggerAt = math.max(0, REBIRTH_CYCLE_SECONDS - EARLY_REBIRTH_OFFSET)
 
-            -- 1. Wait until 2s before the 10s mark
+            -- 1. Wait until 2s before the 6.2s mark
             WaitUntilCycleTime(cycleStart, earlyTriggerAt, myRunId)
             if not isFastRebirth or rebirthRunId ~= myRunId then break end
 
@@ -404,7 +403,7 @@ FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
                 SafeInvoke(rebirthRemote, "rebirthRequest")
             end
 
-            -- 3. Wait 1s so server reads the rebirth before restoring loadout
+            -- 3. Wait 1s before restoring After-Rebirth Slot
             if POST_REBIRTH_RESTORE_WAIT > 0 then
                 task.wait(POST_REBIRTH_RESTORE_WAIT)
             end
@@ -412,16 +411,15 @@ FastRebirthSection:NewToggle("Auto Fast Rebirth", false, function(value)
 
             local restored = EquipLoadoutSlot(afterRebirthLoadoutSlot)
             if not restored then
-                task.wait(0.35)
+                task.wait(0.25)
                 EquipLoadoutSlot(afterRebirthLoadoutSlot)
             end
 
-            -- 4. Lock total cycle length to 10 seconds
+            -- 4. Lock total cycle length to 6.2 seconds
             WaitUntilCycleTime(cycleStart, REBIRTH_CYCLE_SECONDS, myRunId)
         end
     end)
 end)
-
 
 
 local BossTab = Window:NewTab("Auto Boss")
