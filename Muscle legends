@@ -277,7 +277,7 @@ end)
 -- ==========================================
 -- FAST REBIRTH SECTION (6.2s LOOP, START WITH RESTORE + 1s POST-REBIRTH WAIT)
 -- ==========================================
-local FastRebirthSection = HomeTab:NewSection("FAST REBIRTH", false)
+local FastRebirthSection = FarmTab:NewSection("FAST REBIRTH", false)
 
 local isFastRebirth = false
 local rebirthRunId = 0
