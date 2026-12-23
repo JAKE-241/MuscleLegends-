@@ -289,7 +289,8 @@ local POST_REBIRTH_RESTORE_WAIT = 1 -- wait 1s before equipping after-rebirth sl
 local rebirthLoadoutSlot = 4
 local afterRebirthLoadoutSlot = 1
 
-FastRebirthSection:NewLabel("6.2s loop | Starts on After-Rebirth, 2s early, 1s restore wait")
+FastRebirthSection:NewLabel("Save your pets based on loadout then your pets rebirth in loadout")
+FastRebirthSection:NewLabel("Example: your rebirth pets in the text button loadout have slot sa put the number of slot in the textbox")
 
 local function ParseSlotNumber(txt)
     local digits = tostring(txt or ""):match("%d+")
