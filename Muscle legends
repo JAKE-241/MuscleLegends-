@@ -36,6 +36,33 @@ UserInputService.JumpRequest:Connect(function()
     end
 end)
 
+-- MULTI ANTI AFK
+
+local Players = game:GetService("Players")
+local VirtualUser = game:GetService("VirtualUser")
+
+local Player = Players.LocalPlayer
+local AntiAFK = false
+
+FeaturesSection:NewToggle("Multi Anti AFK", false, function(Value)
+    AntiAFK = Value
+
+    if Value then
+        print("ZTE HUB | Anti AFK ON")
+    else
+        print("ZTE HUB | Anti AFK OFF")
+    end
+end)
+
+Player.Idled:Connect(function()
+    if not AntiAFK then return end
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end)
+
 FeaturesSection:NewToggle("Infinite Jump", false, function(value)
     isInfJump = value
 end)
